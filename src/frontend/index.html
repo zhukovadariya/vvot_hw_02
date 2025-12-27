@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Генератор конспектов лекций</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding-top: 50px;
+        }
+        .container {
+            max-width: 800px;
+        }
+        .card {
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            border: none;
+        }
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            padding: 12px 30px;
+            font-weight: 600;
+        }
+        .btn-secondary {
+            background: #6c757d;
+            border: none;
+        }
+        .status-badge {
+            font-size: 0.8em;
+            padding: 4px 8px;
+            border-radius: 12px;
+        }
+        .status-queued { background: #ffc107; color: #000; }
+        .status-processing { background: #17a2b8; color: #fff; }
+        .status-completed { background: #28a745; color: #fff; }
+        .status-error { background: #dc3545; color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card p-4 p-md-5">
+            <div class="text-center mb-4">
+                <h1 class="display-5 fw-bold text-primary">🎓 Генератор конспектов лекций</h1>
+                <p class="text-muted">Создайте конспект из видео с Яндекс.Диска</p>
+            </div>
+            
+            <form id="createForm">
+                <div class="mb-3">
+                    <label for="title" class="form-label fw-bold">Название лекции *</label>
+                    <input type="text" class="form-control form-control-lg" 
+                           id="title" placeholder="ВвОТ: Лекция №1" required>
+                </div>
+                
+                <div class="mb-4">
+                    <label for="videoUrl" class="form-label fw-bold">Ссылка на видео с Яндекс.Диска *</label>
+                    <input type="url" class="form-control form-control-lg" 
+                           id="videoUrl" 
+                           placeholder="https://disk.yandex.ru/d/..." 
+                           required>
+                    <div class="form-text">
+                        Файл должен быть доступен по публичной ссылке
+                    </div>
+                </div>
+                
+                <div class="d-grid gap-2 d-md-flex justify-content-md-between">
+                    <a href="javascript:void(0)" onclick="loadTasks()" 
+                       class="btn btn-secondary btn-lg">
+                        📋 Список заданий
+                    </a>
+                    <button type="submit" class="btn btn-primary btn-lg px-5" id="submitBtn">
+                        <span class="spinner-border spinner-border-sm d-none" id="spinner"></span>
+                        🚀 Создать конспект
+                    </button>
+                </div>
+            </form>
+            
+            <div class="mt-5" id="recentTasks" style="display: none;">
+                <h4 class="mb-3">Последние задания</h4>
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Название</th>
+                                <th>Статус</th>
+                                <th>Создано</th>
+                                <th>Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tasksTable">
+                            <!-- Заполнится через JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = window.location.origin;
+        
+        // Форматирование даты
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleString('ru-RU');
+        }
+        
+        // Создание бейджа статуса
+        function getStatusBadge(status) {
+            const statusMap = {
+                'queued': { text: 'В очереди', class: 'status-queued' },
+                'processing': { text: 'В обработке', class: 'status-processing' },
+                'completed': { text: 'Завершено', class: 'status-completed' },
+                'error': { text: 'Ошибка', class: 'status-error' }
+            };
+            const info = statusMap[status] || { text: status, class: 'status-queued' };
+            return `<span class="status-badge ${info.class}">${info.text}</span>`;
+        }
+        
+        // Загрузка последних заданий
+        async function loadRecentTasks() {
+            try {
+                const response = await fetch(`${API_URL}/api/tasks`);
+                if (!response.ok) return;
+                
+                const tasks = await response.json();
+                if (tasks.length > 0) {
+                    document.getElementById('recentTasks').style.display = 'block';
+                    const tableBody = document.getElementById('tasksTable');
+                    
+                    tableBody.innerHTML = tasks.slice(0, 5).map(task => `
+                        <tr>
+                            <td><strong>${task.title}</strong></td>
+                            <td>${getStatusBadge(task.status)}</td>
+                            <td><small>${formatDate(task.created_at)}</small></td>
+                            <td>
+                                ${task.status === 'completed' ? 
+                                    `<a href="${API_URL}/pdf/${task.id}" class="btn btn-sm btn-success" download>📥 PDF</a>` : ''}
+                                ${task.status === 'error' ? 
+                                    `<button class="btn btn-sm btn-danger" onclick="showError('${task.error_message}')">❌ Ошибка</button>` : ''}
+                            </td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('Error loading tasks:', error);
+            }
+        }
+        
+        // Показать полный список заданий
+        async function loadTasks() {
+            window.location.href = `${API_URL}/tasks`;
+        }
+        
+        // Показать ошибку
+        function showError(message) {
+            alert(`Ошибка: ${message}`);
+        }
+        
+        // Обработка формы создания задания
+        document.getElementById('createForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const title = document.getElementById('title').value.trim();
+            const videoUrl = document.getElementById('videoUrl').value.trim();
+            const submitBtn = document.getElementById('submitBtn');
+            const spinner = document.getElementById('spinner');
+            
+            // Валидация
+            if (!title || !videoUrl) {
+                alert('Пожалуйста, заполните все поля');
+                return;
+            }
+            
+            if (!videoUrl.includes('yandex.ru') && !videoUrl.includes('yandex.com')) {
+                alert('Пожалуйста, используйте ссылку на Яндекс.Диск');
+                return;
+            }
+            
+            // Показываем спиннер
+            submitBtn.disabled = true;
+            spinner.classList.remove('d-none');
+            
+            try {
+                const response = await fetch(`${API_URL}/api/tasks`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        title: title,
+                        video_url: videoUrl
+                    })
+                });
+                
+                if (response.ok) {
+                    alert('Задание успешно создано!');
+                    loadTasks(); // Перенаправляем на страницу заданий
+                } else {
+                    const error = await response.json();
+                    alert(`Ошибка: ${error.error || 'Не удалось создать задание'}`);
+                }
+            } catch (error) {
+                alert('Ошибка сети. Проверьте подключение к интернету.');
+            } finally {
+                submitBtn.disabled = false;
+                spinner.classList.add('d-none');
+            }
+        });
+        
+        // Загружаем последние задания при загрузке страницы
+        document.addEventListener('DOMContentLoaded', loadRecentTasks);
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

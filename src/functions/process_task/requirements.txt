@@ -1,0 +1,5 @@
+ydb==3.22.0
+boto3==1.34.0
+requests==2.31.0
+reportlab==4.0.4
+fpdf2==2.7.8
